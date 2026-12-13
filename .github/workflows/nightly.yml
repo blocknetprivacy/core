@@ -91,7 +91,10 @@ jobs:
 
   build-macos-arm64:
     needs: test
-    runs-on: macos-14
+    # GitHub retired macos-14. The deployment target keeps macOS 14 supported.
+    runs-on: macos-15
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
