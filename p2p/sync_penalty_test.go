@@ -62,6 +62,21 @@ func TestHandleNewBlock_DoesNotPenalizeOrphanOrDuplicate(t *testing.T) {
 			t.Fatalf("duplicate announcement should not be penalized, bannedCount=%d", got)
 		}
 	})
+
+	t.Run("stamped ahead of our clock", func(t *testing.T) {
+		n := newPenaltyTestNode()
+		ahead := errors.New("timestamp too far in future")
+		sm := NewSyncManager(n, SyncConfig{
+			ProcessBlock:       func(data []byte) error { return ahead },
+			IsOrphanError:      func(error) bool { return false },
+			IsDuplicateError:   func(error) bool { return false },
+			IsFutureBlockError: func(err error) bool { return errors.Is(err, ahead) },
+		})
+		sm.handleNewBlock(peer.ID("12D3KooWAheadPeer0000001"), []byte("ahead"))
+		if got := n.BannedCount(); got != 0 {
+			t.Fatalf("a block stamped ahead should not be penalized, bannedCount=%d", got)
+		}
+	})
 }
 
 func TestFetchBlockByHashFromAnyPeer_PenalizesEmptyUndecodableAndMismatched(t *testing.T) {

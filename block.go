@@ -30,6 +30,11 @@ const (
 // ErrOrphanBlock is returned when a block's parent is not found
 var ErrOrphanBlock = errors.New("orphan block")
 
+// ErrBlockTimestampAhead is returned when a block is stamped further ahead than
+// this node's clock allows. The block may become valid later, and the clock at
+// fault may be ours, so it is no evidence against the peer that sent it.
+var ErrBlockTimestampAhead = errors.New("timestamp too far in future")
+
 // ErrStaleBlock is returned when a block is valid in isolation but was built
 // against an old tip (e.g. miner solved work after the chain advanced).
 var ErrStaleBlock = errors.New("stale block")
@@ -361,7 +366,7 @@ func validateTimestampWithMedian(header *BlockHeader, medianTime, parentTimestam
 
 	// Must not be too far in future
 	if header.Timestamp > maxBlockTimestamp(header.Height, parentTimestamp, time.Now().Unix()) {
-		return fmt.Errorf("timestamp too far in future")
+		return ErrBlockTimestampAhead
 	}
 
 	return nil
@@ -490,7 +495,7 @@ func validateBlockWithContext(
 
 	// Always reject excessively-future timestamps.
 	if header.Timestamp > maxBlockTimestamp(header.Height, parent.Header.Timestamp, time.Now().Unix()) {
-		return fmt.Errorf("timestamp too far in future")
+		return ErrBlockTimestampAhead
 	}
 
 	if block.Size() > MaxBlockSize {

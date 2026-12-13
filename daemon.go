@@ -377,6 +377,9 @@ func NewDaemon(cfg DaemonConfig, stealthKeys *StealthKeys) (*Daemon, error) {
 		IsDuplicateError: func(err error) bool {
 			return errors.Is(err, ErrDuplicateBlock) || errors.Is(err, ErrSideChainBlock)
 		},
+		IsFutureBlockError: func(err error) bool {
+			return errors.Is(err, ErrBlockTimestampAhead)
+		},
 		GetBlockMeta: func(data []byte) (uint64, [32]byte, error) {
 			var block Block
 			if err := json.Unmarshal(data, &block); err != nil {
@@ -751,6 +754,10 @@ func (d *Daemon) handleAnnouncedBlockRejection(from peer.ID, block *Block, err e
 		if d.syncMgr != nil {
 			d.syncMgr.RequestSyncCheck()
 		}
+	case errors.Is(err, ErrBlockTimestampAhead):
+		// Clocks differ: a relay whose clock is a little ahead of ours accepted
+		// this block in good faith.
+		log.Printf("Ignored announced block at height %d from %s: %v", block.Header.Height, from.String()[:8], err)
 	default:
 		log.Printf("Rejected announced block at height %d from %s: %v", block.Header.Height, from.String()[:8], err)
 		d.penalizeInvalidGossipPeer(from, p2p.ScorePenaltyMisbehave, fmt.Sprintf("invalid block: %v", err))
