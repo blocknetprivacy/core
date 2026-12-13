@@ -111,18 +111,27 @@ type DandelionRouter struct {
 
 // NewDandelionRouter creates a new Dandelion++ router
 func NewDandelionRouter(node *Node) *DandelionRouter {
+	// The router can send stems before Start: peers connect, and the API can
+	// submit transactions, while the node is still dialing seeds. Its context
+	// therefore exists from construction and ends with the node's.
+	parent := context.Background()
+	if node != nil && node.ctx != nil {
+		parent = node.ctx
+	}
+	ctx, cancel := context.WithCancel(parent)
 	return &DandelionRouter{
 		node:        node,
 		txCache:     make(map[[32]byte]*txRecord),
 		txCacheSize: 10000, // Track last 10k transactions
 		txRejects:   make(map[peer.ID]*txRejects),
+		ctx:         ctx,
+		cancel:      cancel,
 	}
 }
 
-// Start begins Dandelion++ operations
-func (d *DandelionRouter) Start(ctx context.Context) {
-	d.ctx, d.cancel = context.WithCancel(ctx)
-
+// Start begins the epoch and embargo loops. They run until Stop or until the
+// node's context ends.
+func (d *DandelionRouter) Start() {
 	// Initialize first epoch
 	d.rotateEpoch()
 
@@ -133,9 +142,7 @@ func (d *DandelionRouter) Start(ctx context.Context) {
 
 // Stop halts Dandelion operations
 func (d *DandelionRouter) Stop() {
-	if d.cancel != nil {
-		d.cancel()
-	}
+	d.cancel()
 }
 
 // SetTxHandler sets the callback for transactions that reach fluff phase. It
