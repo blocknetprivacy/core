@@ -406,13 +406,14 @@ func (n *Node) SetSeedNodes(seedAddrs []string) {
 
 // Start begins P2P operations (connecting to seeds, etc.)
 func (n *Node) Start() error {
+	// Start the Dandelion router first. Transactions arrive while the seed dial
+	// below is still running, and the daemon keeps going when the dial fails.
+	n.dandel.Start()
+
 	// Start peer exchange (connects to seeds)
 	if err := n.pex.Start(n.ctx); err != nil {
 		return fmt.Errorf("failed to start peer exchange: %w", err)
 	}
-
-	// Start Dandelion router
-	n.dandel.Start()
 
 	return nil
 }

@@ -78,3 +78,31 @@ func TestStemRelayBeforeStartWithoutPanic(t *testing.T) {
 		t.Fatal("no transaction continued along the stem")
 	}
 }
+
+// The daemon keeps running when no seed answers, so the epoch and embargo loops
+// must not depend on the seed dial.
+func TestDandelionStartsWhenSeedDialFails(t *testing.T) {
+	dead := mustNewTestNode(t)
+	seed := dead.Addrs()[0].String() + "/p2p/" + dead.PeerID().String()
+	_ = dead.Stop()
+
+	cfg := DefaultNodeConfig()
+	cfg.ListenAddrs = []string{"/ip4/127.0.0.1/tcp/0"}
+	cfg.SeedNodes = []string{seed}
+	n, err := NewNode(cfg)
+	if err != nil {
+		t.Fatalf("failed to create test node: %v", err)
+	}
+	t.Cleanup(func() { _ = n.Stop() })
+
+	if err := n.Start(); err == nil {
+		t.Fatal("Start reached a seed that is not running")
+	}
+
+	n.dandel.mu.RLock()
+	epoch := n.dandel.currentEpoch
+	n.dandel.mu.RUnlock()
+	if epoch == 0 {
+		t.Fatal("the Dandelion router did not start after the seed dial failed")
+	}
+}
