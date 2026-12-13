@@ -64,7 +64,6 @@ func TestFluffTxBroadcastsOnlyAcceptedTransactions(t *testing.T) {
 
 func TestStemRelayFilterDropsWithoutPenalty(t *testing.T) {
 	relay, sender, _, _, _ := mustStartRelayNodes(t)
-	relay.dandel.Start(context.Background()) // The kept payload may continue along the stem.
 	relay.SetStemSanityValidator(func([]byte) bool { return true })
 	relay.SetStemRelayFilter(func(data []byte) bool { return string(data) != "dropped" })
 	before := relay.pex.GetPeerScore(sender.PeerID())

@@ -412,7 +412,7 @@ func (n *Node) Start() error {
 	}
 
 	// Start Dandelion router
-	n.dandel.Start(n.ctx)
+	n.dandel.Start()
 
 	return nil
 }
