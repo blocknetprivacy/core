@@ -174,6 +174,7 @@ type SyncManager struct {
 	processAnnouncedBlock func(from peer.ID, data []byte) (func(), error)
 	isOrphanError         func(error) bool
 	isDuplicateError      func(error) bool
+	isFutureBlockError    func(error) bool
 	getBlockMeta          func(data []byte) (height uint64, prevHash [32]byte, err error)
 	getBlockHash          func(data []byte) (hash [32]byte, err error)
 	fetchBlocksByHash     func(context.Context, peer.ID, [][32]byte) ([][]byte, error)
@@ -306,6 +307,7 @@ type SyncConfig struct {
 	ProcessAnnouncedBlock func(from peer.ID, data []byte) (func(), error)
 	IsOrphanError         func(error) bool                                             // Orphan classifier for sync recovery (required for recovery to work)
 	IsDuplicateError      func(error) bool                                             // Duplicate classifier — block already known, treat as success
+	IsFutureBlockError    func(error) bool                                             // Block stamped ahead of our clock: rejected for now, and the peer is not penalized
 	GetBlockMeta          func(data []byte) (uint64, [32]byte, error)                  // Extract (height, prevHash) from serialized block; required for orphan recovery
 	GetBlockHash          func(data []byte) ([32]byte, error)                          // Extract block hash from serialized block; required for parent hash verification in orphan recovery
 	FetchBlocksByHash     func(context.Context, peer.ID, [][32]byte) ([][]byte, error) // Override block-by-hash fetching (default: p2p FetchBlocks)
@@ -327,6 +329,7 @@ func NewSyncManager(node *Node, cfg SyncConfig) *SyncManager {
 		processAnnouncedBlock: cfg.ProcessAnnouncedBlock,
 		isOrphanError:         cfg.IsOrphanError,
 		isDuplicateError:      cfg.IsDuplicateError,
+		isFutureBlockError:    cfg.IsFutureBlockError,
 		getBlockMeta:          cfg.GetBlockMeta,
 		getBlockHash:          cfg.GetBlockHash,
 		downloadBuffer:        make(map[uint64]DownloadedBlock),
@@ -583,6 +586,8 @@ func (sm *SyncManager) handleNewBlock(from peer.ID, data []byte) {
 				// We missed its parent. Waiting for the next poll leaves the
 				// node on a stale tip, and later blocks would be orphans too.
 				sm.requestSyncCheck()
+			case sm.isFutureBlockErr(err):
+				// Clocks differ, so the peer may have accepted it in good faith.
 			case !sm.isDuplicateErr(err):
 				sm.banInvalidBlockPeer(from, "invalid new block announcement")
 			}
@@ -1207,7 +1212,7 @@ func (sm *SyncManager) parallelSyncFrom(peers []PeerStatus, targetHeight uint64,
 			if err != nil {
 				// Non-orphan rejection here indicates invalid block proof/data.
 				// Attribute to source peer when available and penalize deterministically.
-				if sourcePeer != "" && !sm.isOrphanErr(err) && !sm.isDuplicateErr(err) {
+				if sourcePeer != "" && !sm.isOrphanErr(err) && !sm.isDuplicateErr(err) && !sm.isFutureBlockErr(err) {
 					sm.penalizeInvalidBlockPeer(sourcePeer, "invalid block during sync")
 				}
 				log.Printf("[sync] block %d failed: %v", nextHeight, err)
@@ -1484,6 +1489,13 @@ func (sm *SyncManager) isDuplicateErr(err error) bool {
 		return false
 	}
 	return sm.isDuplicateError(err)
+}
+
+func (sm *SyncManager) isFutureBlockErr(err error) bool {
+	if err == nil || sm.isFutureBlockError == nil {
+		return false
+	}
+	return sm.isFutureBlockError(err)
 }
 
 func (sm *SyncManager) ProcessBlockWithRecovery(blockData []byte, peers []PeerStatus) (bool, error) {
